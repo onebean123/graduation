@@ -1,0 +1,650 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>诸城繁华中学2026届2班 · 毕业纪念</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            font-family: "KaiTi", "楷体", "Microsoft YaHei", serif;
+        }
+        .info-panel {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            right: 20px;
+            background: rgba(0,0,0,0.55);
+            backdrop-filter: blur(12px);
+            border-radius: 50px;
+            padding: 12px 24px;
+            color: #ffefcf;
+            text-align: center;
+            z-index: 100;
+            pointer-events: none;
+            border: 1px solid rgba(255,215,150,0.3);
+            box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+            font-family: system-ui;
+        }
+        .info-panel h1 { margin: 0; font-size: 1.5rem; letter-spacing: 2px; }
+        .info-panel p { margin: 5px 0 0; font-size: 0.85rem; opacity: 0.9; }
+        .controls-tip {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            right: 20px;
+            background: rgba(0,0,0,0.5);
+            backdrop-filter: blur(8px);
+            border-radius: 40px;
+            padding: 8px 16px;
+            color: #ddd;
+            text-align: center;
+            font-size: 12px;
+            z-index: 100;
+            pointer-events: none;
+            font-family: monospace;
+        }
+        .music-control {
+            position: absolute;
+            bottom: 20px;
+            right: 20px;
+            background: rgba(0,0,0,0.6);
+            backdrop-filter: blur(8px);
+            border-radius: 40px;
+            padding: 8px 16px;
+            color: #ffd966;
+            font-size: 14px;
+            z-index: 101;
+            cursor: pointer;
+            pointer-events: auto;
+            border: 1px solid rgba(255,215,150,0.5);
+            transition: 0.2s;
+            font-family: system-ui;
+        }
+        .music-control:hover { background: rgba(0,0,0,0.8); transform: scale(1.02); }
+        @media (max-width: 600px) {
+            .info-panel h1 { font-size: 1.1rem; }
+            .info-panel p { font-size: 0.7rem; }
+            .controls-tip { font-size: 9px; }
+            .music-control { font-size: 10px; padding: 5px 12px; }
+        }
+        /* 音频加载失败提示（静默） */
+        audio { display: none; }
+    </style>
+</head>
+<body>
+    <div class="info-panel">
+        <h1>🎓 诸城繁华中学 · 2026届2班 🎓</h1>
+        <p>愿此去前程似锦，再相逢依旧如故 | 点击任意名字，展开属于我们的青春记忆</p>
+    </div>
+    <div class="controls-tip">
+        🖱️ 拖拽旋转视角 | 单击名字 → 依次翻开所有关联字 | 点击背景空白处绽放烟花
+    </div>
+    <div class="music-control" id="musicToggle">🎵 播放音乐</div>
+
+    <!-- 预加载音频元素（方式一：同目录下 MP3 文件） -->
+    <audio id="fireworkAudio" preload="auto" src="./firework.mp3"></audio>
+    <audio id="bgmAudio" preload="auto" loop src="./bgm.mp3"></audio>
+
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.128.0/build/three.module.js",
+                "three/addons/": "https://unpkg.com/three@0.128.0/examples/jsm/"
+            }
+        }
+    </script>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+        // ----------------------------- 数据 -----------------------------
+        const matrix = [
+            ["朱","赵","王","凡","曹","封","于","涵"],
+            ["硕","一","晓","锋","宇","俊","子","航"],
+            ["馨","张","铭","轩","昊","李","羲","苏"],
+            ["月","奥","陈","为","屿","刘","佳","齐"],
+            ["郑","博","健","民","耘","轶","柏","仪"],
+            ["文","嘉","孙","恺","董","梵","锦","昕"],
+            ["祝","万","璐","宏","小","杨","邰","雅"],
+            ["睿","管","若","兮","源","浩","然","祺"]
+        ];
+
+        const fullNames = [
+            "朱一铭", "赵一硕", "王晓锋", "张晓凡", "曹俊羲", "封俊宇", "于子航", "李子涵",
+            "张馨月", "张铭轩", "李昊屿", "苏航", "张奥博", "陈为民", "刘佳齐", "郑嘉璐",
+            "李佳仪", "陈博文", "孙健博", "刘耘恺", "刘轶梵", "刘柏昕", "杨锦仪", "孙嘉文",
+            "董小源", "祝睿", "万嘉", "孙宏源", "杨浩然", "邰雅祺", "管若兮"
+        ];
+
+        const initialVisibleChars = ["孙", "刘", "管", "祝", "邰", "曹"];
+
+        const charPos = new Map();
+        for (let i = 0; i < 8; i++) {
+            for (let j = 0; j < 8; j++) {
+                charPos.set(matrix[i][j], { row: i, col: j });
+            }
+        }
+
+        const namePaths = [];
+        for (let ni = 0; ni < fullNames.length; ni++) {
+            const name = fullNames[ni];
+            const chars = name.split('');
+            const coords = [];
+            let valid = true;
+            for (let ci = 0; ci < chars.length; ci++) {
+                const ch = chars[ci];
+                const pos = charPos.get(ch);
+                if (!pos) { valid = false; break; }
+                coords.push({ row: pos.row, col: pos.col, char: ch });
+            }
+            if (valid) namePaths.push({ nameId: ni, name: name, coords });
+        }
+
+        // 构建链式任务
+        const flipGroups = new Map();
+        for (const path of namePaths) {
+            const coords = path.coords;
+            const len = coords.length;
+            for (let idx = 0; idx < len; idx++) {
+                const current = coords[idx];
+                const key = `${current.row},${current.col}`;
+                const leftTasks = [];
+                for (let i = idx; i > 0; i--) {
+                    leftTasks.push({
+                        fromRow: coords[i].row, fromCol: coords[i].col,
+                        toRow: coords[i-1].row, toCol: coords[i-1].col,
+                        toChar: coords[i-1].char
+                    });
+                }
+                const rightTasks = [];
+                for (let i = idx; i < len-1; i++) {
+                    rightTasks.push({
+                        fromRow: coords[i].row, fromCol: coords[i].col,
+                        toRow: coords[i+1].row, toCol: coords[i+1].col,
+                        toChar: coords[i+1].char
+                    });
+                }
+                const leftByDist = new Map();
+                for (let d = 1; d <= idx; d++) leftByDist.set(d, [leftTasks[d-1]]);
+                const rightByDist = new Map();
+                for (let d = 1; d <= len-idx-1; d++) rightByDist.set(d, [rightTasks[d-1]]);
+                const combined = new Map();
+                let maxLeft = 0;
+                for (let [dist, tasks] of leftByDist) { combined.set(dist, tasks); if (dist > maxLeft) maxLeft = dist; }
+                for (let [dist, tasks] of rightByDist) { combined.set(dist + maxLeft, tasks); }
+                const groups = [];
+                const sorted = Array.from(combined.keys()).sort((a,b)=>a-b);
+                for (const lvl of sorted) groups.push({ level: lvl, tasks: combined.get(lvl) });
+                if (groups.length) {
+                    if (!flipGroups.has(key)) flipGroups.set(key, []);
+                    const existing = flipGroups.get(key);
+                    for (const newGroup of groups) {
+                        let found = false;
+                        for (const eg of existing) {
+                            if (eg.level === newGroup.level) {
+                                for (const t of newGroup.tasks) {
+                                    if (!eg.tasks.some(et => et.toRow === t.toRow && et.toCol === t.toCol))
+                                        eg.tasks.push(t);
+                                }
+                                found = true; break;
+                            }
+                        }
+                        if (!found) existing.push({ level: newGroup.level, tasks: [...newGroup.tasks] });
+                    }
+                }
+            }
+        }
+
+        // ----------------------------- Three.js 场景 -----------------------------
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0xd8e8d8);
+        scene.fog = new THREE.FogExp2(0xd8e8d8, 0.008);
+
+        const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 1000);
+        camera.position.set(9, 7, 11);
+        camera.lookAt(0, 0, 0);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true;
+        renderer.setPixelRatio(window.devicePixelRatio);
+        document.body.appendChild(renderer.domElement);
+
+        const controls = new OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.05;
+        controls.rotateSpeed = 1.0;
+        controls.zoomSpeed = 1.2;
+        controls.target.set(0, 0.5, 0);
+        controls.maxPolarAngle = Math.PI / 2;
+        controls.minPolarAngle = 0;
+        controls.maxAzimuthAngle = Math.PI / 2;
+        controls.minAzimuthAngle = -Math.PI / 2;
+
+        // 灯光
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.7);
+        scene.add(ambientLight);
+        const mainLight = new THREE.DirectionalLight(0xfff5e0, 1.0);
+        mainLight.position.set(8, 15, 5);
+        mainLight.castShadow = true;
+        scene.add(mainLight);
+        const fillLight = new THREE.PointLight(0xccaa88, 0.4);
+        fillLight.position.set(3, 5, 4);
+        scene.add(fillLight);
+        const rimLight = new THREE.PointLight(0x88aacc, 0.3);
+        rimLight.position.set(-3, 4, -4);
+        scene.add(rimLight);
+
+        const gridHelper = new THREE.GridHelper(9, 20, 0xb0a88a, 0xb0a88a);
+        gridHelper.position.y = -0.35;
+        gridHelper.material.transparent = true;
+        gridHelper.material.opacity = 0.25;
+        scene.add(gridHelper);
+
+        // 格子参数
+        const cellSize = 0.9;
+        const cellHeight = 0.12;
+        const gap = 1.0;
+        const offsetX = -3.5 * gap;
+        const offsetZ = -3.5 * gap;
+        const tileMap = new Map();
+
+        function createTextTexture(char, bgColor = '#fef8e8', textColor = '#2c4a2c') {
+            const canvas = document.createElement('canvas');
+            canvas.width = 512;
+            canvas.height = 512;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = bgColor;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.fillStyle = textColor;
+            ctx.font = `bold ${canvas.width * 0.52}px "KaiTi", "楷体", "Microsoft YaHei", serif`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(char, canvas.width / 2, canvas.height / 2);
+            ctx.strokeStyle = '#c0a878';
+            ctx.lineWidth = 6;
+            ctx.strokeRect(12, 12, canvas.width - 24, canvas.height - 24);
+            const texture = new THREE.CanvasTexture(canvas);
+            texture.needsUpdate = true;
+            return texture;
+        }
+
+        function createTileGroup(row, col, char) {
+            const x = col * gap + offsetX;
+            const z = row * gap + offsetZ;
+            const group = new THREE.Group();
+            
+            const boxMat = new THREE.MeshStandardMaterial({ color: 0xfef8e8, roughness: 0.6, metalness: 0.02 });
+            const boxGeo = new THREE.BoxGeometry(cellSize, cellHeight, cellSize);
+            const mesh = new THREE.Mesh(boxGeo, boxMat);
+            mesh.position.set(0, 0, 0);
+            mesh.castShadow = true;
+            mesh.receiveShadow = true;
+            group.add(mesh);
+            
+            const borderMat = new THREE.MeshStandardMaterial({ color: 0xffcc88, metalness: 0.1, roughness: 0.3 });
+            const borderGeo = new THREE.BoxGeometry(cellSize + 0.08, cellHeight + 0.04, cellSize + 0.08);
+            const borderMesh = new THREE.Mesh(borderGeo, borderMat);
+            borderMesh.position.set(0, -0.01, 0);
+            borderMesh.castShadow = false;
+            group.add(borderMesh);
+            
+            const texture = createTextTexture(char);
+            const textMat = new THREE.MeshStandardMaterial({ map: texture, roughness: 0.3, metalness: 0.01 });
+            const planeGeo = new THREE.PlaneGeometry(cellSize * 0.85, cellSize * 0.85);
+            const textMesh = new THREE.Mesh(planeGeo, textMat);
+            textMesh.rotation.x = -Math.PI / 2;
+            textMesh.position.set(0, cellHeight / 2 + 0.02, 0);
+            textMesh.castShadow = false;
+            group.add(textMesh);
+            
+            group.position.set(x, 0, z);
+            scene.add(group);
+            return { group, textMesh, char };
+        }
+
+        for (let row = 0; row < 8; row++) {
+            for (let col = 0; col < 8; col++) {
+                const ch = matrix[row][col];
+                const { group, textMesh, char } = createTileGroup(row, col, ch);
+                const visible = initialVisibleChars.includes(ch);
+                group.visible = visible;
+                tileMap.set(`${row},${col}`, { group, textMesh, visible, char, row, col });
+            }
+        }
+
+        function setTileChar(row, col, newChar) {
+            const tile = tileMap.get(`${row},${col}`);
+            if (!tile) return;
+            const newTexture = createTextTexture(newChar);
+            tile.textMesh.material.map = newTexture;
+            tile.textMesh.material.needsUpdate = true;
+            tile.char = newChar;
+        }
+
+        // 翻牌动画
+        function animateFlip(fromRow, fromCol, toRow, toCol, targetChar) {
+            return new Promise((resolve) => {
+                const fromTile = tileMap.get(`${fromRow},${fromCol}`);
+                const toTile = tileMap.get(`${toRow},${toCol}`);
+                if (!fromTile || !toTile) { resolve(); return; }
+                if (toTile.visible) { resolve(); return; }
+                
+                const fromPos = fromTile.group.position.clone();
+                const toPos = toTile.group.position.clone();
+                const deltaX = toPos.x - fromPos.x;
+                const deltaZ = toPos.z - fromPos.z;
+                const isDiagonal = Math.abs(deltaX) > 0.5 && Math.abs(deltaZ) > 0.5;
+                
+                let axis, center;
+                if (isDiagonal) {
+                    axis = new THREE.Vector3(0, 1, 0);
+                    center = fromPos.clone().add(toPos).multiplyScalar(0.5);
+                } else {
+                    if (Math.abs(deltaX) > 0.5) axis = new THREE.Vector3(0, 0, 1);
+                    else axis = new THREE.Vector3(1, 0, 0);
+                    center = fromPos.clone().add(toPos).multiplyScalar(0.5);
+                }
+                
+                const cloneGroup = fromTile.group.clone();
+                scene.add(cloneGroup);
+                
+                const backTexture = createTextTexture(targetChar, '#fef8e8', '#2c4a2c');
+                const cloneTextMesh = cloneGroup.children.find(c => c.isMesh && c.geometry.type === 'PlaneGeometry');
+                if (cloneTextMesh) {
+                    const originalMat = cloneTextMesh.material;
+                    const doubleMat = new THREE.MeshStandardMaterial({ map: originalMat.map, roughness: 0.4, metalness: 0.01, side: THREE.DoubleSide });
+                    cloneTextMesh.material = doubleMat;
+                }
+                
+                const duration = 450;
+                const startTime = performance.now();
+                const startPos = fromPos.clone();
+                
+                function update(now) {
+                    const elapsed = now - startTime;
+                    let t = Math.min(1, elapsed / duration);
+                    const ease = 1 - Math.pow(1 - t, 2);
+                    const angle = Math.PI * ease;
+                    
+                    const relative = startPos.clone().sub(center);
+                    const quat = new THREE.Quaternion().setFromAxisAngle(axis, angle);
+                    const rotated = relative.clone().applyQuaternion(quat);
+                    let newPos = center.clone().add(rotated);
+                    const upOffset = Math.sin(angle) * 0.7;
+                    newPos.y += upOffset;
+                    cloneGroup.position.copy(newPos);
+                    cloneGroup.quaternion.copy(quat);
+                    
+                    if (t >= 0.45 && cloneTextMesh && cloneTextMesh.material.map !== backTexture) {
+                        cloneTextMesh.material.map = backTexture;
+                        cloneTextMesh.material.needsUpdate = true;
+                    }
+                    
+                    if (t < 1) {
+                        requestAnimationFrame(update);
+                    } else {
+                        scene.remove(cloneGroup);
+                        if (!toTile.visible) {
+                            toTile.group.visible = true;
+                            toTile.visible = true;
+                        }
+                        setTileChar(toRow, toCol, targetChar);
+                        resolve();
+                    }
+                }
+                requestAnimationFrame(update);
+            });
+        }
+
+        let isProcessing = false;
+        async function handleClick(row, col) {
+            if (isProcessing) return;
+            const key = `${row},${col}`;
+            const groups = flipGroups.get(key);
+            if (!groups || groups.length === 0) return;
+            isProcessing = true;
+            for (const group of groups) {
+                const validTasks = group.tasks.filter(task => {
+                    const targetTile = tileMap.get(`${task.toRow},${task.toCol}`);
+                    return targetTile && !targetTile.visible;
+                });
+                if (validTasks.length === 0) {
+                    await new Promise(r => setTimeout(r, 10));
+                    continue;
+                }
+                const animations = validTasks.map(task => animateFlip(task.fromRow, task.fromCol, task.toRow, task.toCol, task.toChar));
+                await Promise.all(animations);
+            }
+            isProcessing = false;
+        }
+
+        // ----------------------------- 音频控制（方式一：同目录 MP3） -----------------------------
+        const fireworkAudio = document.getElementById('fireworkAudio');
+        const bgmAudio = document.getElementById('bgmAudio');
+        
+        // 烟花音效（播放并重置）
+        function playFireworkSound() {
+            if (!fireworkAudio) return;
+            fireworkAudio.currentTime = 0; // 重置到开头
+            fireworkAudio.play().catch(e => console.log("烟花音效播放失败:", e));
+        }
+        
+        // 背景音乐控制
+        let musicPlaying = false;
+        const musicBtn = document.getElementById('musicToggle');
+        
+        musicBtn.addEventListener('click', () => {
+            if (!bgmAudio) return;
+            if (musicPlaying) {
+                bgmAudio.pause();
+                musicBtn.innerHTML = '🎵 播放音乐';
+                musicPlaying = false;
+            } else {
+                bgmAudio.play().catch(e => console.log("背景音乐播放失败:", e));
+                musicBtn.innerHTML = '🔇 暂停音乐';
+                musicPlaying = true;
+            }
+        });
+        
+        // 首次用户交互时尝试自动播放背景音乐（浏览器策略需要用户点击）
+        function tryAutoPlayMusic() {
+            if (!musicPlaying && bgmAudio && bgmAudio.paused) {
+                bgmAudio.play().then(() => {
+                    musicPlaying = true;
+                    musicBtn.innerHTML = '🔇 暂停音乐';
+                }).catch(e => {});
+            }
+        }
+
+        // ----------------------------- 烟花特效（2D Canvas） -----------------------------
+        const canvas2d = document.createElement('canvas');
+        canvas2d.style.position = 'absolute';
+        canvas2d.style.top = '0';
+        canvas2d.style.left = '0';
+        canvas2d.style.width = '100%';
+        canvas2d.style.height = '100%';
+        canvas2d.style.pointerEvents = 'none';
+        canvas2d.style.zIndex = '200';
+        document.body.appendChild(canvas2d);
+        const ctx2d = canvas2d.getContext('2d');
+        
+        let particles = [];
+        
+        function resizeCanvas() {
+            canvas2d.width = window.innerWidth;
+            canvas2d.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+        
+        class Particle {
+            constructor(x, y, color) {
+                this.x = x; this.y = y;
+                this.vx = (Math.random() - 0.5) * 12;
+                this.vy = (Math.random() - 0.5) * 12 - 3;
+                this.size = Math.random() * 5 + 2;
+                this.color = color;
+                this.alpha = 1;
+                this.decay = 0.02 + Math.random() * 0.02;
+            }
+            update() {
+                this.x += this.vx;
+                this.y += this.vy;
+                this.vy += 0.1;
+                this.alpha -= this.decay;
+                return this.alpha > 0;
+            }
+            draw() {
+                ctx2d.globalAlpha = this.alpha;
+                ctx2d.fillStyle = this.color;
+                ctx2d.fillRect(this.x, this.y, this.size, this.size);
+                ctx2d.shadowBlur = 8;
+                ctx2d.shadowColor = this.color;
+                ctx2d.fillRect(this.x, this.y, this.size, this.size);
+                ctx2d.shadowBlur = 0;
+            }
+        }
+        
+        function spawnFirework(x, y) {
+            const colors = ['#ff595e', '#ffca3a', '#8ac926', '#1982c4', '#6a4c93', '#ff6d6d', '#f4d58c', '#ff9f1c', '#ff69b4'];
+            for (let i = 0; i < 100; i++) {
+                const color = colors[Math.floor(Math.random() * colors.length)];
+                particles.push(new Particle(x, y, color));
+            }
+            playFireworkSound(); // 播放烟花音效
+        }
+        
+        function animateFireworks() {
+            ctx2d.clearRect(0, 0, canvas2d.width, canvas2d.height);
+            particles = particles.filter(p => p.update());
+            particles.forEach(p => p.draw());
+            requestAnimationFrame(animateFireworks);
+        }
+        animateFireworks();
+        
+        // ----------------------------- 射线交互（点击格子） -----------------------------
+        const raycasterClick = new THREE.Raycaster();
+        const mouseVecClick = new THREE.Vector2();
+        
+        function onTilePointerEvent(event) {
+            if (isProcessing) return;
+            let clientX, clientY;
+            if (event.touches) {
+                clientX = event.touches[0].clientX;
+                clientY = event.touches[0].clientY;
+                event.preventDefault();
+            } else {
+                clientX = event.clientX;
+                clientY = event.clientY;
+            }
+            mouseVecClick.x = (clientX / renderer.domElement.clientWidth) * 2 - 1;
+            mouseVecClick.y = -(clientY / renderer.domElement.clientHeight) * 2 + 1;
+            raycasterClick.setFromCamera(mouseVecClick, camera);
+            const clickable = [];
+            for (let tile of tileMap.values()) {
+                if (tile.visible) {
+                    tile.group.children.forEach(child => {
+                        if (child.isMesh) clickable.push(child);
+                    });
+                }
+            }
+            const intersects = raycasterClick.intersectObjects(clickable);
+            if (intersects.length) {
+                const hit = intersects[0].object;
+                for (let tile of tileMap.values()) {
+                    if (tile.group === hit.parent) {
+                        handleClick(tile.row, tile.col);
+                        tryAutoPlayMusic();
+                        break;
+                    }
+                }
+            }
+        }
+        
+        window.addEventListener('click', onTilePointerEvent);
+        window.addEventListener('touchstart', onTilePointerEvent);
+        
+        // 背景烟花（点击空白区域）
+        window.addEventListener('click', (e) => {
+            const musicBtnEl = document.getElementById('musicToggle');
+            if (musicBtnEl && musicBtnEl.contains(e.target)) return;
+            const x = (e.clientX / renderer.domElement.clientWidth) * 2 - 1;
+            const y = -(e.clientY / renderer.domElement.clientHeight) * 2 + 1;
+            mouseVecClick.set(x, y);
+            raycasterClick.setFromCamera(mouseVecClick, camera);
+            const clickable = [];
+            for (let tile of tileMap.values()) {
+                if (tile.visible) {
+                    tile.group.children.forEach(child => {
+                        if (child.isMesh) clickable.push(child);
+                    });
+                }
+            }
+            const intersects = raycasterClick.intersectObjects(clickable);
+            if (intersects.length === 0) {
+                spawnFirework(e.clientX, e.clientY);
+            }
+        });
+        
+        window.addEventListener('touchstart', (e) => {
+            const musicBtnEl = document.getElementById('musicToggle');
+            if (musicBtnEl && musicBtnEl.contains(e.target)) return;
+            if (e.touches.length) {
+                const touch = e.touches[0];
+                const x = (touch.clientX / renderer.domElement.clientWidth) * 2 - 1;
+                const y = -(touch.clientY / renderer.domElement.clientHeight) * 2 + 1;
+                mouseVecClick.set(x, y);
+                raycasterClick.setFromCamera(mouseVecClick, camera);
+                const clickable = [];
+                for (let tile of tileMap.values()) {
+                    if (tile.visible) {
+                        tile.group.children.forEach(child => {
+                            if (child.isMesh) clickable.push(child);
+                        });
+                    }
+                }
+                const intersects = raycasterClick.intersectObjects(clickable);
+                if (intersects.length === 0) {
+                    spawnFirework(touch.clientX, touch.clientY);
+                }
+            }
+        });
+        
+        // 装饰粒子
+        const starCount = 500;
+        const starGeo = new THREE.BufferGeometry();
+        const starPositions = [];
+        for (let i = 0; i < starCount; i++) {
+            starPositions.push((Math.random() - 0.5) * 20);
+            starPositions.push(Math.random() * 6);
+            starPositions.push((Math.random() - 0.5) * 16);
+        }
+        starGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(starPositions), 3));
+        const starMat = new THREE.PointsMaterial({ color: 0xaaccaa, size: 0.045, transparent: true, opacity: 0.4 });
+        const stars = new THREE.Points(starGeo, starMat);
+        scene.add(stars);
+        
+        function animate() {
+            requestAnimationFrame(animate);
+            stars.rotation.y += 0.002;
+            stars.rotation.x += 0.001;
+            controls.update();
+            renderer.render(scene, camera);
+        }
+        animate();
+        
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            resizeCanvas();
+        });
+        
+        console.log("毕业纪念网站已启动 | 繁华中学2026届2班 | 音频文件请放在同目录下：firework.mp3 和 bgm.mp3");
+    </script>
+</body>
+</html>
